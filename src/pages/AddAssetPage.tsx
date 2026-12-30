@@ -12,6 +12,7 @@ import {
 import type {
   AssetCategory,
   CashPayoutFrequency,
+  FundSubtype,
   MetalCode,
   MetalType,
   MetalUnit,
@@ -19,6 +20,7 @@ import type {
   SearchResultItem,
   TransactionType,
 } from '../types/portfolio.ts';
+import { resolveFundSubtype } from '../components/ui/AssetAvatar.tsx';
 import { usePortfolioStore } from '../store/usePortfolioStore.ts';
 import { refreshPortfolioMarketData, searchMarketAssets } from '../lib/marketClient.ts';
 import { inferDefaultWithholding, normalizeSymbol } from '../lib/symbolNormalizer.ts';
@@ -69,6 +71,7 @@ export function AddAssetPage({ onAdded }: AddAssetPageProps) {
   const [metalCode, setMetalCode] = useState<MetalCode>('XAU');
   const [metalUnit, setMetalUnit] = useState<MetalUnit>('grams');
   const [purity, setPurity] = useState('999.9');
+  const [fundSubtype, setFundSubtype] = useState<FundSubtype>('investment_fund');
 
   // Cash fields
   const [bankName, setBankName] = useState('');
@@ -134,6 +137,9 @@ export function AddAssetPage({ onAdded }: AddAssetPageProps) {
     }
     if (item.category === 'stock_etf') {
       setWithholdingTaxPct(String(inferDefaultWithholding(item.symbol, item.isin, item.exchange)));
+    }
+    if (item.category === 'fund') {
+      setFundSubtype(resolveFundSubtype({ name: item.name, symbol: item.symbol }));
     }
     setQuery('');
     setResults([]);
@@ -203,6 +209,7 @@ export function AddAssetPage({ onAdded }: AddAssetPageProps) {
       useManualPrice,
       withholdingTaxPct: category === 'stock_etf' && Number.isFinite(wh) ? wh : undefined,
       coinId: category === 'crypto' ? coinId || undefined : undefined,
+      fundSubtype: category === 'fund' ? fundSubtype : undefined,
       metalType: category === 'metal' ? metalType : undefined,
       metalCode: category === 'metal' && metalType === 'physical' ? metalCode : undefined,
       unit: category === 'metal' && metalType === 'physical' ? metalUnit : undefined,
@@ -526,6 +533,33 @@ export function AddAssetPage({ onAdded }: AddAssetPageProps) {
               </>
             ) : (
               <>
+                {category === 'fund' && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setFundSubtype('investment_fund')}
+                      className={`rounded-xl border py-2 font-semibold transition ${
+                        fundSubtype === 'investment_fund'
+                          ? 'border-indigo-500 bg-indigo-500/15 text-indigo-400'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      Fondo de inversión
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFundSubtype('pension_plan')}
+                      className={`rounded-xl border py-2 font-semibold transition ${
+                        fundSubtype === 'pension_plan'
+                          ? 'border-teal-500 bg-teal-500/15 text-teal-400'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      Plan de pensiones
+                    </button>
+                  </div>
+                )}
+
                 {category === 'metal' && (
                   <div className="grid grid-cols-2 gap-2">
                     <button

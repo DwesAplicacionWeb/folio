@@ -3,6 +3,11 @@ import type { ActiveTab } from './types/portfolio.ts';
 import { useMarketPoller } from './lib/marketClient.ts';
 import { useAndroidBackButton } from './lib/nativeBridge.ts';
 import { usePortfolioSync } from './lib/sync/syncEngine.ts';
+import {
+  checkForGitHubUpdate,
+  isVersionDismissed,
+  type UpdateCheckResult,
+} from './lib/updateChecker.ts';
 import { usePortfolioStore } from './store/usePortfolioStore.ts';
 import { AppShell } from './components/layout/AppShell.tsx';
 import { PortfolioPage } from './pages/PortfolioPage.tsx';
@@ -15,6 +20,9 @@ const AddAssetPage = lazy(() =>
 );
 const SettingsPage = lazy(() =>
   import('./pages/SettingsPage.tsx').then((m) => ({ default: m.SettingsPage })),
+);
+const UpdateBannerModal = lazy(() =>
+  import('./components/ui/UpdateBannerModal.tsx').then((m) => ({ default: m.UpdateBannerModal })),
 );
 
 function TabFallback() {
@@ -29,6 +37,8 @@ function TabFallback() {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('portfolio');
+  const [availableUpdate, setAvailableUpdate] = useState<UpdateCheckResult | null>(null);
+
   useMarketPoller();
   usePortfolioSync();
   useAndroidBackButton(activeTab, setActiveTab);
@@ -47,6 +57,24 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
+  // Auto-check GitHub Releases on launch (cached 1h)
+  useEffect(() => {
+    let cancelled = false;
+    void checkForGitHubUpdate(false).then((res) => {
+      if (
+        !cancelled &&
+        res.status === 'update_available' &&
+        res.latestVersion &&
+        !isVersionDismissed(res.latestVersion)
+      ) {
+        setAvailableUpdate(res);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
     <AppShell activeTab={activeTab} onTabChange={setActiveTab}>
       {activeTab === 'portfolio' && (
@@ -58,7 +86,17 @@ export default function App() {
           {activeTab === 'add' && (
             <AddAssetPage onAdded={() => setActiveTab('portfolio')} />
           )}
-          {activeTab === 'settings' && <SettingsPage />}
+          {activeTab === 'settings' && (
+            <SettingsPage onUpdateFound={(res) => setAvailableUpdate(res)} />
+          )}
+        </Suspense>
+      )}
+      {availableUpdate && (
+        <Suspense fallback={null}>
+          <UpdateBannerModal
+            update={availableUpdate}
+            onClose={() => setAvailableUpdate(null)}
+          />
         </Suspense>
       )}
     </AppShell>

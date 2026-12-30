@@ -3,11 +3,7 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   ChevronRight,
-  Coins,
-  Gem,
   Landmark,
-  LineChart,
-  PieChart,
   Sparkles,
   TrendingUp,
   Wallet,
@@ -16,7 +12,6 @@ import type { AssetCategory, Holding, HoldingValuation, TimeRange } from '../typ
 import { usePortfolioStore } from '../store/usePortfolioStore.ts';
 import { computeAllocationByCategory, valuateHolding } from '../lib/finance.ts';
 import {
-  CATEGORY_COLORS,
   CATEGORY_SHORT_LABELS,
   formatEur,
   formatPct,
@@ -24,6 +19,7 @@ import {
 } from '../lib/format.ts';
 import { PortfolioHistoryChart } from '../components/charts/PortfolioHistoryChart.tsx';
 import { AllocationDonut } from '../components/charts/AllocationDonut.tsx';
+import { AssetAvatar } from '../components/ui/AssetAvatar.tsx';
 import { StatusBadge } from '../components/ui/StatusBadge.tsx';
 
 const HoldingDetailModal = lazy(() =>
@@ -32,14 +28,6 @@ const HoldingDetailModal = lazy(() =>
 
 type SortKey = 'value' | 'pnlPct' | 'dailyPct' | 'name';
 type FilterKey = AssetCategory | 'all' | 'investments';
-
-const CATEGORY_ICONS: Record<AssetCategory, typeof LineChart> = {
-  stock_etf: LineChart,
-  fund: PieChart,
-  crypto: Coins,
-  metal: Gem,
-  cash: Landmark,
-};
 
 interface PortfolioPageProps {
   onGoToAdd: () => void;
@@ -175,8 +163,6 @@ export function PortfolioPage({ onGoToAdd }: PortfolioPageProps) {
   const invPnlPos = investmentsPnlEur >= 0;
 
   const renderHoldingCard = ({ holding, val }: { holding: Holding; val: HoldingValuation }) => {
-    const Icon = CATEGORY_ICONS[holding.category];
-    const color = CATEGORY_COLORS[holding.category] ?? '#64748b';
     const rowPos = val.pnlEur >= 0;
     const dayPos = val.dailyChangePct >= 0;
     const cashTax = holding.cashWithholdingPct ?? settings.irpfPct;
@@ -191,12 +177,7 @@ export function PortfolioPage({ onGoToAdd }: PortfolioPageProps) {
         className="surface-card flex w-full items-center justify-between gap-3 rounded-2xl p-3.5 text-left transition active:scale-[0.99] hover:border-emerald-500/40"
       >
         <div className="flex min-w-0 items-center gap-3">
-          <div
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-            style={{ backgroundColor: `${color}1f`, color }}
-          >
-            <Icon className="h-5 w-5" />
-          </div>
+          <AssetAvatar holding={holding} size="md" />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <p className="truncate text-sm font-semibold">{holding.name}</p>

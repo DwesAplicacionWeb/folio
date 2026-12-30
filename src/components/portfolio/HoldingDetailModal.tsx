@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Trash2, X } from 'lucide-react';
 import type {
   CashPayoutFrequency,
+  FundSubtype,
   Holding,
   HoldingValuation,
   PayoutFrequency,
@@ -18,6 +19,7 @@ import {
   formatShortDate,
   toIsoDate,
 } from '../../lib/format.ts';
+import { AssetAvatar, resolveFundSubtype } from '../ui/AssetAvatar.tsx';
 import { StatusBadge } from '../ui/StatusBadge.tsx';
 
 interface HoldingDetailModalProps {
@@ -63,6 +65,7 @@ export function HoldingDetailModal({
   const [autoCreditInterest, setAutoCreditInterest] = useState(holding.autoCreditInterest !== false);
   const [creditInterestNet, setCreditInterestNet] = useState(holding.creditInterestNet !== false);
   const [purity, setPurity] = useState(String(holding.purity ?? 999.9));
+  const [fundSubtype, setFundSubtype] = useState<FundSubtype>(() => resolveFundSubtype(holding));
   const [divAnnual, setDivAnnual] = useState(String(holding.dividendOverride?.annualPerShare ?? ''));
   const [divFreq, setDivFreq] = useState<PayoutFrequency>(holding.dividendOverride?.frequency ?? 'quarterly');
 
@@ -112,6 +115,7 @@ export function HoldingDetailModal({
       autoCreditInterest: holding.category === 'cash' ? autoCreditInterest : holding.autoCreditInterest,
       creditInterestNet: holding.category === 'cash' ? creditInterestNet : holding.creditInterestNet,
       purity: holding.category === 'metal' && Number.isFinite(purityVal) ? purityVal : holding.purity,
+      fundSubtype: holding.category === 'fund' ? fundSubtype : holding.fundSubtype,
       dividendOverride:
         holding.category === 'stock_etf' && Number.isFinite(divVal) && divVal > 0
           ? { annualPerShare: divVal, frequency: divFreq }
@@ -155,19 +159,26 @@ export function HoldingDetailModal({
       <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 shadow-2xl sm:rounded-3xl">
         {/* Header */}
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="mb-1 flex flex-wrap items-center gap-2">
-              <span className="rounded-md bg-[var(--bg-elevated)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                {CATEGORY_LABELS[holding.category]}
-              </span>
-              <StatusBadge status={valuation.marketStatus} />
+          <div className="flex min-w-0 items-center gap-3">
+            <AssetAvatar holding={holding} size="lg" />
+            <div className="min-w-0">
+              <div className="mb-1 flex flex-wrap items-center gap-2">
+                <span className="rounded-md bg-[var(--bg-elevated)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                  {holding.category === 'fund'
+                    ? resolveFundSubtype(holding) === 'pension_plan'
+                      ? 'Plan de pensiones'
+                      : 'Fondo de inversión'
+                    : CATEGORY_LABELS[holding.category]}
+                </span>
+                <StatusBadge status={valuation.marketStatus} />
+              </div>
+              <h2 className="truncate text-base font-bold">{holding.name}</h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                {holding.symbol}
+                {quote?.resolvedSymbol && quote.resolvedSymbol !== holding.symbol ? ` → ${quote.resolvedSymbol}` : ''}
+                {holding.isin ? ` · ${holding.isin}` : ''}
+              </p>
             </div>
-            <h2 className="truncate text-base font-bold">{holding.name}</h2>
-            <p className="text-xs text-[var(--text-muted)]">
-              {holding.symbol}
-              {quote?.resolvedSymbol && quote.resolvedSymbol !== holding.symbol ? ` → ${quote.resolvedSymbol}` : ''}
-              {holding.isin ? ` · ${holding.isin}` : ''}
-            </p>
           </div>
           <button
             type="button"
@@ -556,6 +567,33 @@ export function HoldingDetailModal({
                   </label>
                 )}
               </>
+            )}
+
+            {holding.category === 'fund' && (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFundSubtype('investment_fund')}
+                  className={`rounded-xl border py-2 font-semibold transition ${
+                    fundSubtype === 'investment_fund'
+                      ? 'border-indigo-500 bg-indigo-500/15 text-indigo-400'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  Fondo de inversión
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFundSubtype('pension_plan')}
+                  className={`rounded-xl border py-2 font-semibold transition ${
+                    fundSubtype === 'pension_plan'
+                      ? 'border-teal-500 bg-teal-500/15 text-teal-400'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  Plan de pensiones
+                </button>
+              </div>
             )}
 
             {holding.category === 'metal' && (holding.metalType ?? 'physical') === 'physical' && (

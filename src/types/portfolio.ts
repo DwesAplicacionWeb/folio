@@ -3,6 +3,7 @@ export type AssetCategory = 'stock_etf' | 'fund' | 'crypto' | 'metal' | 'cash';
 export type MetalCode = 'XAU' | 'XAG' | 'XPT' | 'XPD';
 export type MetalUnit = 'grams' | 'troy_oz';
 export type MetalType = 'physical' | 'etc';
+export type FundSubtype = 'investment_fund' | 'pension_plan';
 
 export type RateType = 'TAE' | 'TIN';
 export type PayoutFrequency = 'monthly' | 'quarterly' | 'semiannual' | 'annual' | 'irregular';
@@ -42,6 +43,7 @@ export interface Holding {
 
   // Fund
   navDate?: string;
+  fundSubtype?: FundSubtype;
 
   // Crypto
   coinId?: string;

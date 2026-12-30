@@ -7,11 +7,13 @@ import {
   Cloud,
   Copy,
   Download,
+  ExternalLink,
   FileSpreadsheet,
   KeyRound,
   Lock,
   RefreshCw,
   RotateCcw,
+  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -19,6 +21,12 @@ import type { SyncBackendMode } from '../types/portfolio.ts';
 import { usePortfolioStore } from '../store/usePortfolioStore.ts';
 import { refreshPortfolioMarketData } from '../lib/marketClient.ts';
 import { clearApiBaseUrl, getApiBaseUrl, isNativeCapacitor, setApiBaseUrl } from '../lib/apiBase.ts';
+import {
+  APP_VERSION,
+  GITHUB_REPO,
+  checkForGitHubUpdate,
+  type UpdateCheckResult,
+} from '../lib/updateChecker.ts';
 import {
   forceSyncNow,
   linkDeviceWithCode,
@@ -45,7 +53,11 @@ const SYNC_STATUS_LABEL: Record<string, { text: string; cls: string }> = {
   disabled: { text: 'Desactivada', cls: 'bg-slate-500/15 text-slate-400 border-slate-500/30' },
 };
 
-export function SettingsPage() {
+interface SettingsPageProps {
+  onUpdateFound?: (res: UpdateCheckResult) => void;
+}
+
+export function SettingsPage({ onUpdateFound }: SettingsPageProps = {}) {
   const settings = usePortfolioStore((s) => s.settings);
   const fxSource = usePortfolioStore((s) => s.fxSource);
   const fxRates = usePortfolioStore((s) => s.fxRates);
@@ -72,11 +84,28 @@ export function SettingsPage() {
   const [showFirebaseForm, setShowFirebaseForm] = useState(false);
   const [fbText, setFbText] = useState('');
   const [syncBusy, setSyncBusy] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [lastUpdateResult, setLastUpdateResult] = useState<UpdateCheckResult | null>(null);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const fbInfo = getActiveFirebaseConfig();
   const syncBadge = SYNC_STATUS_LABEL[syncStatus] ?? SYNC_STATUS_LABEL.disabled;
+
+  const handleCheckUpdates = async () => {
+    setCheckingUpdate(true);
+    const res = await checkForGitHubUpdate(true);
+    setCheckingUpdate(false);
+    setLastUpdateResult(res);
+    if (res.status === 'update_available') {
+      onUpdateFound?.(res);
+      setStatusMsg({ type: 'ok', text: `¡Nueva versión disponible: v${res.latestVersion}!` });
+    } else if (res.status === 'up_to_date') {
+      setStatusMsg({ type: 'ok', text: `Tienes la última versión instalada (v${res.currentVersion}).` });
+    } else {
+      setStatusMsg({ type: 'err', text: res.error ?? 'No se pudo comprobar actualizaciones.' });
+    }
+  };
 
   const handleCopy = async () => {
     try {
@@ -504,6 +533,53 @@ export function SettingsPage() {
             Vaciar cartera
           </button>
         </div>
+      </section>
+
+      {/* Updates (GitHub Releases) */}
+      <section className="surface-card space-y-3 rounded-3xl p-4 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-sm font-bold">
+            <Sparkles className="h-4 w-4 text-emerald-500" />
+            Actualizaciones (GitHub)
+          </h2>
+          <span className="rounded-full bg-[var(--bg-elevated)] px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-[var(--text-primary)]">
+            v{APP_VERSION}
+          </span>
+        </div>
+
+        <p className="text-[11px] text-[var(--text-muted)]">
+          Al abrir la app se comprueba automáticamente si hay una nueva release en{' '}
+          <a
+            href={`https://github.com/${GITHUB_REPO}/releases`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-emerald-500 hover:underline inline-flex items-center gap-0.5"
+          >
+            {GITHUB_REPO}
+            <ExternalLink className="h-2.5 w-2.5" />
+          </a>
+          .
+        </p>
+
+        {lastUpdateResult && (
+          <p className="text-[11px] text-[var(--text-secondary)]">
+            {lastUpdateResult.status === 'update_available'
+              ? `Disponible: v${lastUpdateResult.latestVersion} (actual: v${lastUpdateResult.currentVersion})`
+              : lastUpdateResult.status === 'up_to_date'
+                ? `Al día · comprobado ${formatRelativeTime(lastUpdateResult.checkedAt)}`
+                : `Error: ${lastUpdateResult.error ?? 'sin conexión'}`}
+          </p>
+        )}
+
+        <button
+          type="button"
+          disabled={checkingUpdate}
+          onClick={() => void handleCheckUpdates()}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 py-2.5 font-bold text-emerald-500 transition hover:bg-emerald-500/20 disabled:opacity-60"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
+          {checkingUpdate ? 'Buscando en GitHub…' : 'Buscar actualizaciones'}
+        </button>
       </section>
 
       {/* API Health */}

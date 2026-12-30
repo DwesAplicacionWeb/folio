@@ -12,6 +12,7 @@ export function buildSeedPortfolio(): {
     {
       id: 'demo-fidelity-sp500',
       category: 'fund',
+      fundSubtype: 'investment_fund',
       name: 'Fidelity S&P 500 Index Fund P-ACC-EUR',
       symbol: 'IE00BYX5MX67.FUND',
       isin: 'IE00BYX5MX67',
@@ -26,6 +27,7 @@ export function buildSeedPortfolio(): {
     {
       id: 'demo-myinvestor-pp',
       category: 'fund',
+      fundSubtype: 'pension_plan',
       name: 'MyInvestor Indexado Global PP',
       symbol: '0P0001LIG7.MC',
       morningstarId: '0P0001LIG7',
@@ -39,6 +41,7 @@ export function buildSeedPortfolio(): {
     {
       id: 'demo-fidelity-em',
       category: 'fund',
+      fundSubtype: 'investment_fund',
       name: 'Fidelity MSCI Emerging Markets Index Fund P-ACC-EUR',
       symbol: 'IE00BYX5M476.FUND',
       isin: 'IE00BYX5M476',
