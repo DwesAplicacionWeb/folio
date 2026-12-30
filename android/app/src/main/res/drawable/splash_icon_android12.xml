@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <!-- Folio squircle sized 104x104 centered at (144,144) to fit Android 12+ 160dp circular mask -->
+    <path
+        android:pathData="M 116,92 L 172,92 A 24,24 0 0,1 196,116 L 196,172 A 24,24 0 0,1 172,196 L 116,196 A 24,24 0 0,1 92,172 L 92,116 A 24,24 0 0,1 116,92 Z"
+        android:fillColor="#053D29" />
+    <!-- Top-right quadrant: vivid emerald -->
+    <path
+        android:pathData="M 144,144 L 144,107.5 A 36.5,36.5 0 0,1 180.5,144 Z"
+        android:fillColor="#18C37E"
+        android:strokeColor="#053D29"
+        android:strokeWidth="5.2"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+    <!-- Bottom-right wedge: medium mint -->
+    <path
+        android:pathData="M 144,144 L 180.5,144 A 36.5,36.5 0 0,1 125.75,175.61 Z"
+        android:fillColor="#78DAA8"
+        android:strokeColor="#053D29"
+        android:strokeWidth="5.2"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+    <!-- Left large slice: pale mint -->
+    <path
+        android:pathData="M 144,144 L 125.75,175.61 A 36.5,36.5 0 0,1 144,107.5 Z"
+        android:fillColor="#CDFCE8"
+        android:strokeColor="#053D29"
+        android:strokeWidth="5.2"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+</vector>

@@ -1,7 +1,7 @@
 {
   "name": "patrimonio",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "cap:sync": "npm.cmd run build && npx.cmd cap sync android",
-    "android:apk": "npm.cmd run cap:sync && android\\gradlew.bat -p android assembleDebug"
+    "android:apk": "npm.cmd run cap:sync && android\\gradlew.bat -p android assembleDebug",
+    "android:release": "npm.cmd run cap:sync && android\\gradlew.bat -p android assembleRelease"
   },
   "dependencies": {
     "@capacitor/app": "^7.0.0",

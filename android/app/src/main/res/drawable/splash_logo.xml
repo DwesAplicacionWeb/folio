@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="144dp"
+    android:height="144dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <!-- Rounded squircle background -->
+    <path
+        android:pathData="M 116,0 L 396,0 A 116,116 0 0,1 512,116 L 512,396 A 116,116 0 0,1 396,512 L 116,512 A 116,116 0 0,1 0,396 L 0,116 A 116,116 0 0,1 116,0 Z"
+        android:fillColor="#053D29" />
+    <!-- Top-right quadrant: vivid emerald -->
+    <path
+        android:pathData="M 256,256 L 256,76 A 180,180 0 0,1 436,256 Z"
+        android:fillColor="#18C37E"
+        android:strokeColor="#053D29"
+        android:strokeWidth="26"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+    <!-- Bottom-right wedge: medium mint -->
+    <path
+        android:pathData="M 256,256 L 436,256 A 180,180 0 0,1 166,411.88 Z"
+        android:fillColor="#78DAA8"
+        android:strokeColor="#053D29"
+        android:strokeWidth="26"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+    <!-- Left large slice: pale mint -->
+    <path
+        android:pathData="M 256,256 L 166,411.88 A 180,180 0 0,1 256,76 Z"
+        android:fillColor="#CDFCE8"
+        android:strokeColor="#053D29"
+        android:strokeWidth="26"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+</vector>

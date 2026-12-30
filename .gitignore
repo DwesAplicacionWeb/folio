@@ -10,3 +10,6 @@ android/app/build/
 android/.gradle/
 android/local.properties
 .wrangler/
+*.jks
+*.keystore
+android/keystore.properties
