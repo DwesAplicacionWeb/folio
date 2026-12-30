@@ -39,6 +39,7 @@ import {
   saveFirebaseConfig,
 } from '../lib/sync/firebaseConfig.ts';
 import { formatRelativeTime } from '../lib/format.ts';
+import { exportTextFile } from '../lib/nativeExport.ts';
 import { buildDirectTransferQrPayload, buildSyncQrPayload } from '../lib/vaultCrypto.ts';
 
 const QrScannerModal = lazy(() =>
@@ -84,6 +85,8 @@ export function SettingsPage({ onUpdateFound }: SettingsPageProps = {}) {
   const [proxyInput, setProxyInput] = useState(() => getApiBaseUrl());
   const [showScanner, setShowScanner] = useState(false);
   const [showFirebaseForm, setShowFirebaseForm] = useState(false);
+  const [showPasteJson, setShowPasteJson] = useState(false);
+  const [pasteJsonText, setPasteJsonText] = useState('');
   const [qrMode, setQrMode] = useState<'snapshot' | 'sync'>(() =>
     isNativeCapacitor() && !getActiveFirebaseConfig().config && !getApiBaseUrl()
       ? 'snapshot'
@@ -173,26 +176,46 @@ export function SettingsPage({ onUpdateFound }: SettingsPageProps = {}) {
     });
   };
 
-  const handleDownload = (content: string, filename: string, mime: string) => {
-    const blob = new Blob([content], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleExportJson = async () => {
+    const date = new Date().toISOString().slice(0, 10);
+    const res = await exportTextFile(
+      exportBackupJson(),
+      `folio-backup-${date}.json`,
+      'application/json',
+    );
+    setStatusMsg({ type: res.ok ? 'ok' : 'err', text: res.message });
   };
 
-  const handleExportJson = () => {
+  const handleExportCsv = async () => {
     const date = new Date().toISOString().slice(0, 10);
-    handleDownload(exportBackupJson(), `folio-backup-${date}.json`, 'application/json');
-    setStatusMsg({ type: 'ok', text: 'Copia de seguridad JSON descargada.' });
+    const res = await exportTextFile(
+      exportHoldingsCsv(),
+      `folio-posiciones-${date}.csv`,
+      'text/csv;charset=utf-8',
+    );
+    setStatusMsg({ type: res.ok ? 'ok' : 'err', text: res.message });
   };
 
-  const handleExportCsv = () => {
-    const date = new Date().toISOString().slice(0, 10);
-    handleDownload(exportHoldingsCsv(), `folio-posiciones-${date}.csv`, 'text/csv;charset=utf-8');
-    setStatusMsg({ type: 'ok', text: 'Exportación CSV descargada.' });
+  const handleCopyBackupJson = async () => {
+    try {
+      await navigator.clipboard.writeText(exportBackupJson());
+      setStatusMsg({ type: 'ok', text: 'Copia JSON copiada al portapapeles.' });
+    } catch {
+      setStatusMsg({
+        type: 'err',
+        text: 'No se pudo copiar automáticamente. Usa "Exportar JSON".',
+      });
+    }
+  };
+
+  const handleImportPastedJson = () => {
+    const res = importBackupJson(pasteJsonText);
+    setStatusMsg({ type: res.ok ? 'ok' : 'err', text: res.message });
+    if (res.ok) {
+      setPasteJsonText('');
+      setShowPasteJson(false);
+      void refreshPortfolioMarketData({ includeFunds: true, force: true });
+    }
   };
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -553,7 +576,7 @@ export function SettingsPage({ onUpdateFound }: SettingsPageProps = {}) {
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={handleExportJson}
+            onClick={() => void handleExportJson()}
             className="flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] py-2.5 font-semibold hover:border-emerald-500/40"
           >
             <Download className="h-3.5 w-3.5 text-emerald-500" />
@@ -567,6 +590,22 @@ export function SettingsPage({ onUpdateFound }: SettingsPageProps = {}) {
             <Upload className="h-3.5 w-3.5 text-sky-500" />
             Importar JSON
           </button>
+          <button
+            type="button"
+            onClick={() => void handleCopyBackupJson()}
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] py-2 font-semibold hover:border-emerald-500/40"
+          >
+            <Copy className="h-3.5 w-3.5 text-emerald-400" />
+            Copiar JSON
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowPasteJson((v) => !v)}
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] py-2 font-semibold hover:border-sky-500/40"
+          >
+            <Upload className="h-3.5 w-3.5 text-sky-400" />
+            {showPasteJson ? 'Cerrar pegado' : 'Pegar JSON'}
+          </button>
           <input
             ref={fileInputRef}
             type="file"
@@ -576,13 +615,32 @@ export function SettingsPage({ onUpdateFound }: SettingsPageProps = {}) {
           />
           <button
             type="button"
-            onClick={handleExportCsv}
+            onClick={() => void handleExportCsv()}
             className="col-span-2 flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] py-2.5 font-semibold hover:border-emerald-500/40"
           >
             <FileSpreadsheet className="h-3.5 w-3.5 text-indigo-400" />
             Exportar posiciones a CSV
           </button>
         </div>
+
+        {showPasteJson && (
+          <div className="space-y-2 pt-1">
+            <textarea
+              rows={5}
+              value={pasteJsonText}
+              onChange={(e) => setPasteJsonText(e.target.value)}
+              placeholder='Pega aquí el contenido de tu copia JSON ({ "version": 1, "holdings": [...] })'
+              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5 font-mono text-[11px] outline-none focus:border-sky-500"
+            />
+            <button
+              type="button"
+              onClick={handleImportPastedJson}
+              className="w-full rounded-xl bg-sky-500 py-2.5 text-xs font-bold text-white hover:bg-sky-600"
+            >
+              Importar JSON pegado
+            </button>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-2 pt-1">
           <button

@@ -10,6 +10,7 @@ import {
   setDoc,
   type Firestore,
 } from 'firebase/firestore';
+import { isNativeCapacitor } from '../apiBase.ts';
 import type { EncryptedVaultDocument, FirebaseWebConfig, PushResult, SyncAdapter } from './types.ts';
 
 const COLLECTION = 'portfolios';
@@ -27,11 +28,17 @@ function getOrInitFirestore(config: FirebaseWebConfig): Firestore {
 
   let db: Firestore;
   try {
-    db = initializeFirestore(app, {
-      localCache: persistentLocalCache({
-        tabManager: persistentMultipleTabManager(),
-      }),
-    });
+    db = isNativeCapacitor()
+      ? initializeFirestore(app, {
+          experimentalForceLongPolling: true,
+          localCache: persistentLocalCache({}),
+        })
+      : initializeFirestore(app, {
+          experimentalAutoDetectLongPolling: true,
+          localCache: persistentLocalCache({
+            tabManager: persistentMultipleTabManager(),
+          }),
+        });
   } catch {
     db = getFirestore(app);
   }

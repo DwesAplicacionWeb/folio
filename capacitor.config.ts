@@ -9,8 +9,10 @@ const config: CapacitorConfig = {
     allowMixedContent: true,
   },
   plugins: {
+    // Keep global fetch/XHR patching OFF so Firebase Firestore WebChannel streaming works.
+    // Market API calls (nativeMarketClient.ts) and updater (updateChecker.ts) invoke CapacitorHttp directly.
     CapacitorHttp: {
-      enabled: true,
+      enabled: false,
     },
     StatusBar: {
       overlaysWebView: false,

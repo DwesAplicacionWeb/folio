@@ -1,7 +1,7 @@
 {
   "name": "patrimonio",
   "private": true,
-  "version": "0.2.2",
+  "version": "0.2.3",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,7 +16,9 @@
   "dependencies": {
     "@capacitor/app": "^7.0.0",
     "@capacitor/core": "^7.0.0",
+    "@capacitor/filesystem": "^7.1.9",
     "@capacitor/haptics": "^7.0.0",
+    "@capacitor/share": "^7.0.4",
     "@capacitor/status-bar": "^7.0.0",
     "firebase": "^13.5.1",
     "html5-qrcode": "^2.3.9",
