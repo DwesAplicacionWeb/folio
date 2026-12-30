@@ -39,6 +39,7 @@ import {
   saveFirebaseConfig,
 } from '../lib/sync/firebaseConfig.ts';
 import { formatRelativeTime } from '../lib/format.ts';
+import { buildDirectTransferQrPayload, buildSyncQrPayload } from '../lib/vaultCrypto.ts';
 
 const QrScannerModal = lazy(() =>
   import('../components/sync/QrScannerModal.tsx').then((m) => ({ default: m.QrScannerModal })),
@@ -59,6 +60,7 @@ interface SettingsPageProps {
 
 export function SettingsPage({ onUpdateFound }: SettingsPageProps = {}) {
   const settings = usePortfolioStore((s) => s.settings);
+  const holdings = usePortfolioStore((s) => s.holdings);
   const fxSource = usePortfolioStore((s) => s.fxSource);
   const fxRates = usePortfolioStore((s) => s.fxRates);
   const apiHealth = usePortfolioStore((s) => s.apiHealth);
@@ -82,6 +84,11 @@ export function SettingsPage({ onUpdateFound }: SettingsPageProps = {}) {
   const [proxyInput, setProxyInput] = useState(() => getApiBaseUrl());
   const [showScanner, setShowScanner] = useState(false);
   const [showFirebaseForm, setShowFirebaseForm] = useState(false);
+  const [qrMode, setQrMode] = useState<'snapshot' | 'sync'>(() =>
+    isNativeCapacitor() && !getActiveFirebaseConfig().config && !getApiBaseUrl()
+      ? 'snapshot'
+      : 'sync',
+  );
   const [fbText, setFbText] = useState('');
   const [syncBusy, setSyncBusy] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -204,10 +211,13 @@ export function SettingsPage({ onUpdateFound }: SettingsPageProps = {}) {
     e.target.value = '';
   };
 
-  const qrPayload = JSON.stringify({
-    app: 'folio',
-    v: 1,
-    code: settings.portfolioCode,
+  const syncQrPayload = buildSyncQrPayload(settings.portfolioCode, fbInfo.config);
+  const snapshotResult = buildDirectTransferQrPayload({
+    portfolioCode: settings.portfolioCode,
+    holdings,
+    irpfPct: settings.irpfPct,
+    defaultWithholdingPct: settings.defaultWithholdingPct,
+    firebaseConfig: fbInfo.config,
   });
 
   return (
@@ -253,14 +263,82 @@ export function SettingsPage({ onUpdateFound }: SettingsPageProps = {}) {
 
         {isNativeCapacitor() && syncStatus === 'disabled' && settings.syncMode !== 'off' && (
           <p className="rounded-xl border border-sky-500/25 bg-sky-500/10 px-3 py-2 text-[11px] text-sky-300">
-            En la APK autónoma, configura Firebase Firestore abajo (o una URL de proxy/servidor local como <code className="rounded bg-black/20 px-1">http://192.168.x.x:5173</code>) para sincronizar entre dispositivos.
+            <strong>APK autónoma:</strong> para pasar tu cartera al instante sin configurar nada usa la pestaña{' '}
+            <strong>Transferir cartera (QR directo)</strong>. Para sincronización automática en tiempo real, configura Firebase Firestore abajo o la URL de tu servidor local (ej.{' '}
+            <code className="rounded bg-black/20 px-1">http://192.168.x.x:5173</code>).
           </p>
         )}
 
-        <div className="flex flex-col items-center gap-4 sm:flex-row">
-          <div className="rounded-2xl bg-white p-3 shadow-xs shrink-0">
-            <QRCodeSVG value={qrPayload} size={136} level="M" />
-          </div>
+        {/* 2-tab QR mode selector */}
+        <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[var(--bg-elevated)] p-1 text-[11px] font-semibold">
+          <button
+            type="button"
+            onClick={() => setQrMode('snapshot')}
+            className={`rounded-xl py-2 px-2 transition ${
+              qrMode === 'snapshot'
+                ? 'bg-emerald-500 text-white shadow-xs'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            Transferir cartera (QR directo)
+          </button>
+          <button
+            type="button"
+            onClick={() => setQrMode('sync')}
+            className={`rounded-xl py-2 px-2 transition ${
+              qrMode === 'sync'
+                ? 'bg-emerald-500 text-white shadow-xs'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            Sincronizar en tiempo real
+          </button>
+        </div>
+
+        <div className="flex flex-col items-center gap-3">
+          {qrMode === 'snapshot' ? (
+            <>
+              {snapshotResult.tooLarge || !snapshotResult.payload ? (
+                <div className="w-full rounded-2xl border border-amber-500/35 bg-amber-500/10 p-3 text-center text-[11px] text-amber-300">
+                  Tu cartera ({snapshotResult.bytes} B) supera el límite de un QR directo. Usa{' '}
+                  <strong>Exportar JSON</strong> abajo o configura <strong>Firebase Firestore</strong> para sincronización ilimitada.
+                </div>
+              ) : (
+                <>
+                  <div className="rounded-2xl bg-white p-3 shadow-xs shrink-0">
+                    <QRCodeSVG value={snapshotResult.payload} size={216} level="L" marginSize={2} />
+                  </div>
+                  <p className="text-center text-[11px] text-[var(--text-secondary)]">
+                    Incluye tus <strong>{holdings.length}</strong> posiciones y fiscalidad ({snapshotResult.bytes} B). Funciona <strong>100% sin servidor</strong> entre dos móviles.
+                    {fbInfo.config ? ' Incluye también tu config de Firebase.' : ''}
+                  </p>
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="rounded-2xl bg-white p-3 shadow-xs shrink-0">
+                <QRCodeSVG
+                  value={syncQrPayload}
+                  size={fbInfo.config ? 184 : 144}
+                  level={fbInfo.config ? 'L' : 'M'}
+                  marginSize={2}
+                />
+              </div>
+              {fbInfo.config && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-400">
+                  <Check className="h-3 w-3" /> Incluye config Firebase
+                </span>
+              )}
+              {syncStatus === 'disabled' && (
+                <div className="w-full rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-300">
+                  Este QR solo copia el código secreto y necesita Firebase Firestore o un servidor Wi-Fi local. Para pasar tus posiciones ahora mismo, usa la pestaña{' '}
+                  <strong>Transferir cartera (QR directo)</strong>.
+                </div>
+              )}
+            </>
+          )}
+
           <div className="w-full space-y-2.5">
             <div className="surface-elevated rounded-xl p-2.5 font-mono text-[11px] break-all leading-relaxed text-[var(--text-primary)]">
               {settings.portfolioCode}
@@ -653,11 +731,12 @@ export function SettingsPage({ onUpdateFound }: SettingsPageProps = {}) {
               type="button"
               onClick={() => {
                 setApiBaseUrl(proxyInput);
+                triggerSyncReconnect();
                 void refreshPortfolioMarketData({ force: true, includeFunds: true });
                 setStatusMsg({
                   type: 'ok',
                   text: proxyInput.trim()
-                    ? 'URL de proxy guardada y comprobada.'
+                    ? 'URL de proxy/servidor guardada y reconectando sincronización.'
                     : 'Proxy externo eliminado (usando origen local/nativo).',
                 });
               }}
@@ -671,6 +750,7 @@ export function SettingsPage({ onUpdateFound }: SettingsPageProps = {}) {
                 onClick={() => {
                   clearApiBaseUrl();
                   setProxyInput('');
+                  triggerSyncReconnect();
                   void refreshPortfolioMarketData({ force: true, includeFunds: true });
                   setStatusMsg({ type: 'ok', text: 'Se ha restablecido el origen por defecto.' });
                 }}

@@ -179,6 +179,7 @@ export const usePortfolioStore = create<PortfolioState>()(
           holdings: state.holdings.map((h) =>
             h.id === id ? { ...h, ...patch, updatedAt: now } : h,
           ),
+          settings: { ...state.settings, isDemoData: false },
           lastLocalMutationAt: Date.now(),
         }));
       },
@@ -191,6 +192,7 @@ export const usePortfolioStore = create<PortfolioState>()(
             holdings: state.holdings.filter((h) => h.id !== id),
             transactions: state.transactions.filter((t) => t.holdingId !== id),
             quotes: nextQuotes,
+            settings: { ...state.settings, isDemoData: false },
             lastLocalMutationAt: Date.now(),
           };
         });
@@ -289,6 +291,7 @@ export const usePortfolioStore = create<PortfolioState>()(
               ? { ...h, manualPrice: price, useManualPrice: useManual, updatedAt: now }
               : h,
           ),
+          settings: { ...state.settings, isDemoData: false },
           lastLocalMutationAt: Date.now(),
         }));
       },

@@ -67,8 +67,15 @@ function isValidVaultDocument(input: unknown): input is EncryptedVaultDocument {
   );
 }
 
+function setCorsHeaders(res: ServerResponse): void {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+}
+
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
   res.statusCode = status;
+  setCorsHeaders(res);
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
   res.end(JSON.stringify(payload));
@@ -109,6 +116,13 @@ export async function handleSyncApiRequest(req: IncomingMessage, res: ServerResp
   const url = new URL(req.url ?? '/', 'http://localhost');
   if (!url.pathname.startsWith('/api/sync/')) return false;
 
+  setCorsHeaders(res);
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.end();
+    return true;
+  }
+
   const rest = url.pathname.slice('/api/sync/'.length);
   const parts = rest.split('/').filter(Boolean);
   const docId = parts[0] ?? '';
@@ -125,6 +139,9 @@ export async function handleSyncApiRequest(req: IncomingMessage, res: ServerResp
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
       'X-Accel-Buffering': 'no',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type',
     });
 
     res.write(`event: connected\ndata: ${JSON.stringify({ docId, ts: new Date().toISOString() })}\n\n`);

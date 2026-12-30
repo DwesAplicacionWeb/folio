@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_QR_SNAPSHOT_BYTES,
+  buildDirectTransferQrPayload,
+  buildSyncQrPayload,
   decryptVaultPayload,
   deriveVaultDocId,
   encryptVaultPayload,
   parseQrOrLinkCode,
+  parseQrPayload,
 } from '../vaultCrypto.ts';
+import type { Holding } from '../../types/portfolio.ts';
 import { generatePortfolioCode } from '../portfolioCode.ts';
 import { parseFirebaseConfigInput } from '../sync/firebaseConfig.ts';
 
@@ -79,5 +84,211 @@ describe('firebaseConfig parser', () => {
     const invalid = parseFirebaseConfigInput('{ "apiKey": "only" }');
     expect(invalid.config).toBeUndefined();
     expect(invalid.error).toBeTruthy();
+  });
+});
+
+describe('Direct Snapshot QR & v2 Sync QR', () => {
+  const now = '2026-12-30T10:00:00.000Z';
+
+  it('round-trips all 5 asset classes through compact snapshot QR', () => {
+    const code = generatePortfolioCode();
+    const holdings: Holding[] = [
+      {
+        id: 'h1',
+        category: 'cash',
+        name: 'Cuenta Remunerada',
+        symbol: 'EUR',
+        currency: 'EUR',
+        quantity: 12500,
+        avgBuyPrice: 1,
+        bankName: 'Trade Republic',
+        rateType: 'TAE',
+        annualRatePct: 3.25,
+        remuneratedCap: 50000,
+        payoutFrequency: 'monthly',
+        payoutDay: 1,
+        cashWithholdingPct: 19,
+        autoCreditInterest: true,
+        creditInterestNet: false,
+        lastInterestCreditedDate: '2026-12-01',
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'h2',
+        category: 'stock_etf',
+        name: 'Realty Income',
+        symbol: 'O',
+        exchange: 'NYSE',
+        currency: 'USD',
+        quantity: 42,
+        avgBuyPrice: 54.3,
+        withholdingTaxPct: 15,
+        dividendOverride: {
+          annualPerShare: 3.16,
+          frequency: 'monthly',
+          nextExDate: '2027-01-02',
+          nextPayDate: '2027-01-15',
+        },
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'h3',
+        category: 'fund',
+        name: 'Indexa Plan Pensiones',
+        symbol: 'N5138',
+        isin: 'ES0148384003',
+        morningstarId: 'F00000X',
+        currency: 'EUR',
+        quantity: 310.5,
+        avgBuyPrice: 16.2,
+        fundSubtype: 'pension_plan',
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'h4',
+        category: 'crypto',
+        name: 'Bitcoin',
+        symbol: 'BTC',
+        coinId: 'bitcoin',
+        currency: 'EUR',
+        quantity: 0.125,
+        avgBuyPrice: 62000,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'h5',
+        category: 'metal',
+        name: 'Lingote Oro 999.9',
+        symbol: 'XAU',
+        currency: 'EUR',
+        quantity: 31.1035,
+        avgBuyPrice: 78.4,
+        metalType: 'physical',
+        metalCode: 'XAU',
+        unit: 'grams',
+        purity: 999.9,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ];
+
+    const built = buildDirectTransferQrPayload({
+      portfolioCode: code,
+      holdings,
+      irpfPct: 19,
+      defaultWithholdingPct: 15,
+    });
+    expect(built.tooLarge).toBe(false);
+    expect(built.payload).toBeTruthy();
+    expect(built.bytes).toBeLessThanOrEqual(MAX_QR_SNAPSHOT_BYTES);
+
+    const parsed = parseQrPayload(built.payload!);
+    expect(parsed?.kind).toBe('snapshot');
+    if (parsed?.kind !== 'snapshot') return;
+
+    expect(parsed.code).toBe(code);
+    expect(parsed.irpfPct).toBe(19);
+    expect(parsed.defaultWithholdingPct).toBe(15);
+    expect(parsed.holdings).toHaveLength(5);
+
+    const [cash, stock, fund, crypto, metal] = parsed.holdings;
+    expect(cash).toMatchObject({
+      category: 'cash',
+      name: 'Cuenta Remunerada',
+      quantity: 12500,
+      avgBuyPrice: 1,
+      bankName: 'Trade Republic',
+      rateType: 'TAE',
+      annualRatePct: 3.25,
+      remuneratedCap: 50000,
+      payoutFrequency: 'monthly',
+      payoutDay: 1,
+      cashWithholdingPct: 19,
+      autoCreditInterest: true,
+      creditInterestNet: false,
+      lastInterestCreditedDate: '2026-12-01',
+    });
+    expect(stock).toMatchObject({
+      category: 'stock_etf',
+      symbol: 'O',
+      exchange: 'NYSE',
+      currency: 'USD',
+      quantity: 42,
+      avgBuyPrice: 54.3,
+      withholdingTaxPct: 15,
+      dividendOverride: {
+        annualPerShare: 3.16,
+        frequency: 'monthly',
+        nextExDate: '2027-01-02',
+        nextPayDate: '2027-01-15',
+      },
+    });
+    expect(fund).toMatchObject({
+      category: 'fund',
+      isin: 'ES0148384003',
+      morningstarId: 'F00000X',
+      fundSubtype: 'pension_plan',
+    });
+    expect(crypto).toMatchObject({
+      category: 'crypto',
+      symbol: 'BTC',
+      coinId: 'bitcoin',
+      quantity: 0.125,
+    });
+    expect(metal).toMatchObject({
+      category: 'metal',
+      metalType: 'physical',
+      metalCode: 'XAU',
+      unit: 'grams',
+      purity: 999.9,
+    });
+  });
+
+  it('embeds and extracts Firebase config in v2 sync QR while preserving parseQrOrLinkCode', () => {
+    const code = generatePortfolioCode();
+    const fb = {
+      apiKey: 'AIzaSyTestKey123',
+      authDomain: 'folio-test.firebaseapp.com',
+      projectId: 'folio-test',
+      appId: '1:123456:web:abcdef',
+    };
+    const qr = buildSyncQrPayload(code, fb);
+    const parsed = parseQrPayload(qr);
+    expect(parsed?.kind).toBe('sync_code');
+    expect(parsed?.code).toBe(code);
+    expect(parsed?.firebaseConfig).toEqual(fb);
+    expect(parseQrOrLinkCode(qr)).toBe(code);
+  });
+
+  it('flags oversized portfolios exceeding MAX_QR_SNAPSHOT_BYTES', () => {
+    const code = generatePortfolioCode();
+    const holdings: Holding[] = Array.from({ length: 30 }, (_, i) => ({
+      id: `h-${i}`,
+      category: 'stock_etf',
+      name: `Compania Internacional de Inversiones Globales Numero ${i}`,
+      symbol: `SYM${i}.XETRA`,
+      isin: `IE00BYX5M${String(i).padStart(3, '0')}`,
+      exchange: 'XETRA',
+      currency: 'EUR',
+      quantity: i + 1,
+      avgBuyPrice: 123.45 + i,
+      withholdingTaxPct: 15,
+      createdAt: now,
+      updatedAt: now,
+    }));
+
+    const res = buildDirectTransferQrPayload({
+      portfolioCode: code,
+      holdings,
+      irpfPct: 19,
+      defaultWithholdingPct: 15,
+    });
+    expect(res.tooLarge).toBe(true);
+    expect(res.payload).toBeNull();
+    expect(res.bytes).toBeGreaterThan(MAX_QR_SNAPSHOT_BYTES);
   });
 });

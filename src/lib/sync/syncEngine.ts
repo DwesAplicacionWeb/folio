@@ -2,8 +2,8 @@ import { useEffect } from 'react';
 import { usePortfolioStore } from '../../store/usePortfolioStore.ts';
 import { getApiBaseUrl, isNativeCapacitor } from '../apiBase.ts';
 import { refreshPortfolioMarketData } from '../marketClient.ts';
-import { decryptVaultPayload, deriveVaultDocId, encryptVaultPayload, parseQrOrLinkCode } from '../vaultCrypto.ts';
-import { getActiveFirebaseConfig } from './firebaseConfig.ts';
+import { decryptVaultPayload, deriveVaultDocId, encryptVaultPayload, parseQrPayload } from '../vaultCrypto.ts';
+import { getActiveFirebaseConfig, saveFirebaseConfig } from './firebaseConfig.ts';
 import { LanSseSyncAdapter } from './lanAdapter.ts';
 import type { EncryptedVaultDocument, SyncAdapter, SyncedPortfolioData } from './types.ts';
 
@@ -67,6 +67,7 @@ let activeDocId: string | null = null;
 let activeUnsub: (() => void) | null = null;
 let pushTimer: number | null = null;
 let isPushing = false;
+let isLinking = false;
 let lastKnownDeviceId = '';
 let configVersion = 0;
 
@@ -158,7 +159,7 @@ export async function forceSyncNow(): Promise<{ ok: boolean; message: string }> 
       store.settings.syncMode === 'firestore'
         ? 'Firebase Firestore no está configurado todavía.'
         : isNativeWithoutServer
-          ? 'En la APK autónoma, configura Firebase Firestore o la URL de tu servidor local para sincronizar.'
+          ? 'En la APK autónoma, usa "Transferir cartera (QR directo)" para pasar tus posiciones al instante, o configura Firebase Firestore / la URL de tu servidor local para sincronizar.'
           : 'La sincronización está desactivada.';
     store.setSyncMeta({
       syncStatus: 'disabled',
@@ -192,46 +193,98 @@ export async function forceSyncNow(): Promise<{ ok: boolean; message: string }> 
 }
 
 export async function linkDeviceWithCode(rawInput: string): Promise<{ ok: boolean; message: string }> {
-  const parsed = parseQrOrLinkCode(rawInput);
+  const parsed = parseQrPayload(rawInput);
   if (!parsed) {
     return {
       ok: false,
-      message: 'Código o QR no válido. Asegúrate de escanear un QR de Patrimonio o pegar el código completo.',
+      message: 'Código o QR no válido. Asegúrate de escanear un QR de Folio o pegar el código completo.',
     };
   }
 
-  const store = usePortfolioStore.getState();
-  const adapter = await resolveAdapter();
-  store.linkPortfolioCode(parsed);
-
-  if (!adapter) {
-    return {
-      ok: true,
-      message: 'Código guardado localmente. Activa sincronización para descargar la cartera remota.',
-    };
-  }
-
-  store.setSyncMeta({ syncStatus: 'connecting', syncBackendName: adapter.name, syncError: null });
+  isLinking = true;
   try {
-    const docId = await deriveVaultDocId(parsed);
-    const remote = await adapter.fetchOnce(docId);
-    if (remote) {
-      await applyRemoteDoc(remote, parsed);
+    const store = usePortfolioStore.getState();
+
+    // Auto-configure Firebase Firestore from the scanned QR when no .env config exists
+    let firebaseAutoConfigured = false;
+    if (parsed.firebaseConfig && getActiveFirebaseConfig().source !== 'env') {
+      saveFirebaseConfig(parsed.firebaseConfig);
+      firebaseAutoConfigured = true;
+    }
+
+    if (parsed.kind === 'snapshot') {
+      store.linkPortfolioCode(parsed.code);
+      store.applyRemoteSyncData(
+        {
+          holdings: parsed.holdings,
+          transactions: [],
+          snapshots: [],
+          syncedSettings: {
+            baseCurrency: 'EUR',
+            irpfPct: parsed.irpfPct ?? store.settings.irpfPct,
+            defaultWithholdingPct: parsed.defaultWithholdingPct ?? store.settings.defaultWithholdingPct,
+            incomeDisplayMode: store.settings.incomeDisplayMode,
+          },
+        },
+        0,
+        new Date().toISOString(),
+      );
+      store.processPendingCashInterest();
+      void refreshPortfolioMarketData({ includeFunds: true, force: true });
+      const extraFb = firebaseAutoConfigured
+        ? ' Además se ha configurado Firebase Firestore automáticamente.'
+        : '';
       return {
         ok: true,
-        message: `¡Dispositivo vinculado! Se han descargado tus posiciones desde ${adapter.name} (rev. ${remote.revision}).`,
+        message: `¡Cartera transferida desde el QR! Se han cargado ${parsed.holdings.length} posiciones.${extraFb}`,
       };
     }
 
-    await pushLocalState(adapter, docId, parsed, 1);
-    return {
-      ok: true,
-      message: `Código vinculado. No existía copia remota todavía; se ha creado la bóveda cifrada en ${adapter.name}.`,
-    };
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Error al vincular con el servidor.';
-    store.setSyncMeta({ syncStatus: 'error', syncError: msg });
-    return { ok: false, message: msg };
+    // kind === 'sync_code'
+    store.linkPortfolioCode(parsed.code);
+    const adapter = await resolveAdapter();
+
+    if (!adapter) {
+      store.setSyncMeta({
+        syncStatus: 'disabled',
+        syncBackendName:
+          isNativeCapacitor() && !getApiBaseUrl() ? 'Solo local (sin nube)' : 'Desactivada',
+        syncError: null,
+      });
+      return {
+        ok: false,
+        message:
+          'Código vinculado, pero este dispositivo no tiene nube ni servidor configurado para descargar tus posiciones. En el primer dispositivo, selecciona la pestaña "Transferir cartera (QR directo)" y vuelve a escanear, o configura Firebase Firestore.',
+      };
+    }
+
+    store.setSyncMeta({ syncStatus: 'connecting', syncBackendName: adapter.name, syncError: null });
+    try {
+      const docId = await deriveVaultDocId(parsed.code);
+      const remote = await adapter.fetchOnce(docId);
+      if (remote) {
+        await applyRemoteDoc(remote, parsed.code);
+        const extraFb = firebaseAutoConfigured ? ' (Firebase configurado desde el QR).' : '';
+        return {
+          ok: true,
+          message: `¡Dispositivo vinculado! Se han descargado tus posiciones desde ${adapter.name} (rev. ${remote.revision}).${extraFb}`,
+        };
+      }
+
+      // Never overwrite an empty remote vault with untouched demo holdings from Device 2
+      store.setSyncMeta({ syncStatus: 'synced', syncError: null });
+      return {
+        ok: false,
+        message: `Código vinculado, pero todavía no hay datos subidos en ${adapter.name}. Pulsa "Sincronizar ahora" en tu primer dispositivo (o usa "Transferir cartera (QR directo)") y vuelve a intentarlo.`,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Error al vincular con el servidor.';
+      store.setSyncMeta({ syncStatus: 'error', syncError: msg });
+      return { ok: false, message: msg };
+    }
+  } finally {
+    isLinking = false;
+    triggerSyncReconnect();
   }
 }
 
@@ -266,6 +319,7 @@ export function usePortfolioSync(): void {
     lastKnownDeviceId = getDeviceId();
 
     const start = async () => {
+      if (isLinking) return;
       cleanupSubscription();
       const adapter = await resolveAdapter();
       const store = usePortfolioStore.getState();
@@ -332,8 +386,16 @@ export function usePortfolioSync(): void {
             current.setSyncMeta({ syncStatus: 'synced', syncError: null, lastCloudSyncAt: remote.updatedAt });
           }
         } else {
-          // Initialize remote encrypted vault only if user has holdings (or already edited)
-          await pushLocalState(adapter, docId, portfolioCode, Math.max(1, current.syncRevision || 1));
+          // Initialize remote encrypted vault only if user has real (non-demo) data.
+          // Also handle upgrades from v0.2.0 where edits bumped lastLocalMutationAt without clearing isDemoData.
+          const hasRealLocalData =
+            current.holdings.length > 0 &&
+            (!current.settings.isDemoData || current.lastLocalMutationAt > 0);
+          if (hasRealLocalData) {
+            await pushLocalState(adapter, docId, portfolioCode, Math.max(1, current.syncRevision || 1));
+          } else {
+            current.setSyncMeta({ syncStatus: 'synced', syncError: null });
+          }
         }
       } catch (err) {
         if (cancelled) return;
