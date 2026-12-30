@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/market/(.*)",
+      "destination": "/api/market?path=$1"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
+  ]
+}

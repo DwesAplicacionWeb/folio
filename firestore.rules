@@ -1,0 +1,108 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Patrimonio uses an accountless, capability-based, end-to-end
+// encrypted portfolio vault model (no Firebase Auth required).
+// Access to a vault document is gated by knowledge of its 256-bit
+// SHA-256 hex document ID derived from the user's 260-bit secret
+// portfolio code. Collection listing and deletion are forbidden.
+//
+// Collection: portfolios
+// Document ID: ^[0-9a-f]{64}$ (lowercase SHA-256 hex digest)
+// Fields (exact set required on both create and update):
+//   - version: int (required, constant == 1) - vault schema version
+//   - alg: string (required, constant == 'AES-GCM-256') - encryption algorithm
+//   - iv: string (required, 12..64 chars) - encoded initialization vector
+//   - ciphertext: string (required, 16..400000 chars) - encrypted vault payload
+//   - revision: int (required, >= 1; monotonic >= previous on update) - sync revision
+//   - updatedAt: string (required, 10..40 chars) - client ISO timestamp string
+//     (Note: string length only; logical calendar date is not validated server-side)
+//   - deviceId: string (required, 4..64 chars) - identifier of the writing device
+//
+// All other collections and subcollections are denied by default.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Validate that the document ID is a 256-bit lowercase SHA-256 hex string
+    function isValidVaultId(docId) {
+      return docId.matches('^[0-9a-f]{64}$');
+    }
+
+    // Validate that the document contains the exact set of required fields
+    function hasExactFields(data, fields) {
+      return data.keys().hasOnly(fields) && data.keys().hasAll(fields);
+    }
+
+    // Validate a string field's type and inclusive character length bounds
+    function isValidString(value, minLen, maxLen) {
+      return value is string && value.size() >= minLen && value.size() <= maxLen;
+    }
+
+    // ===============================================================
+    // Domain Validators (used in BOTH create and update)
+    // ===============================================================
+
+    function isValidEncryptedVault(data) {
+      let allowedFields = [
+        'version',
+        'alg',
+        'iv',
+        'ciphertext',
+        'revision',
+        'updatedAt',
+        'deviceId'
+      ];
+
+      return hasExactFields(data, allowedFields)
+        && data.version is int
+        && data.version == 1
+        && data.alg is string
+        && data.alg == 'AES-GCM-256'
+        && isValidString(data.iv, 12, 64)
+        && isValidString(data.ciphertext, 16, 400000)
+        && data.revision is int
+        && data.revision >= 1
+        && isValidString(data.updatedAt, 10, 40)
+        && isValidString(data.deviceId, 4, 64);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /portfolios/{docId} {
+      // Strictly forbid collection listing / enumeration
+      allow list: if false;
+
+      // Capability-based read: requires exact 64-char lowercase hex docId
+      allow get: if isValidVaultId(docId);
+
+      // Create: valid docId + strict EncryptedVaultDocument schema & bounds
+      allow create: if isValidVaultId(docId)
+        && isValidEncryptedVault(request.resource.data);
+
+      // Update: valid docId + full schema validation + monotonic revision check
+      allow update: if isValidVaultId(docId)
+        && isValidEncryptedVault(request.resource.data)
+        && request.resource.data.revision >= resource.data.revision;
+
+      // Prevent accidental remote wipe; clearing pushes a new encrypted empty revision
+      allow delete: if false;
+    }
+
+    // Default deny all other collections and subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
