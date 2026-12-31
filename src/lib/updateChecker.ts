@@ -66,14 +66,34 @@ function normalizeVersionTag(tag: string): string {
   return tag.trim().replace(/^v/i, '');
 }
 
-function readCachedResult(): UpdateCheckResult | null {
+async function getEffectiveCurrentVersion(): Promise<string> {
+  if (!isNativeCapacitor()) return APP_VERSION;
+  try {
+    const { App } = await import('@capacitor/app');
+    const info = await App.getInfo();
+    if (info?.version && compareSemver(info.version, APP_VERSION) > 0) {
+      return normalizeVersionTag(info.version);
+    }
+  } catch {
+    // Fallback to build-time APP_VERSION
+  }
+  return APP_VERSION;
+}
+
+function readCachedResult(currentVersion: string): UpdateCheckResult | null {
   try {
     const raw = localStorage.getItem(CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as UpdateCheckResult;
     if (!parsed?.checkedAt) return null;
     const age = Date.now() - new Date(parsed.checkedAt).getTime();
-    if (age >= 0 && age < CACHE_TTL_MS && parsed.currentVersion === APP_VERSION) {
+    if (age >= 0 && age < CACHE_TTL_MS && parsed.currentVersion === currentVersion) {
+      if (
+        parsed.status === 'update_available' &&
+        (!parsed.latestVersion || compareSemver(parsed.latestVersion, currentVersion) <= 0)
+      ) {
+        return null;
+      }
       return parsed;
     }
     return null;
@@ -108,8 +128,9 @@ export function dismissUpdateVersion(version: string): void {
 }
 
 export async function checkForGitHubUpdate(force = false): Promise<UpdateCheckResult> {
+  const currentVersion = await getEffectiveCurrentVersion();
   if (!force) {
-    const cached = readCachedResult();
+    const cached = readCachedResult(currentVersion);
     if (cached) return cached;
   }
 
@@ -124,7 +145,7 @@ export async function checkForGitHubUpdate(force = false): Promise<UpdateCheckRe
         url,
         headers: {
           Accept: 'application/vnd.github+json',
-          'User-Agent': `Folio/${APP_VERSION}`,
+          'User-Agent': `Folio/${currentVersion}`,
         },
         connectTimeout: 8000,
         readTimeout: 8000,
@@ -155,10 +176,10 @@ export async function checkForGitHubUpdate(force = false): Promise<UpdateCheckRe
       (a) => typeof a.name === 'string' && a.name.toLowerCase().endsWith('.apk') && a.browser_download_url,
     );
 
-    const hasUpdate = compareSemver(latestVersion, APP_VERSION) > 0;
+    const hasUpdate = compareSemver(latestVersion, currentVersion) > 0;
     const result: UpdateCheckResult = {
       status: hasUpdate ? 'update_available' : 'up_to_date',
-      currentVersion: APP_VERSION,
+      currentVersion,
       latestVersion,
       releaseTitle: data.name ?? `Folio v${latestVersion}`,
       releaseUrl: data.html_url ?? `https://github.com/${GITHUB_REPO}/releases/latest`,
@@ -173,7 +194,7 @@ export async function checkForGitHubUpdate(force = false): Promise<UpdateCheckRe
   } catch (err) {
     return {
       status: 'error',
-      currentVersion: APP_VERSION,
+      currentVersion,
       checkedAt,
       error: err instanceof Error ? err.message : 'No se pudo comprobar actualizaciones.',
     };

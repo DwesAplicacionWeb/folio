@@ -172,19 +172,19 @@ export function buildLogoCandidates(
     const rawFull = holding.symbol.trim().toUpperCase();
     const normalizedFull = normalizeLogoFullSymbol(rawFull);
     const fullPattern = /^[A-Z0-9-]+(\.[A-Z0-9]+)?$/;
-
-    // 1) Normalized full symbol WITH exchange suffix (RED.MC, MRL.MC, NOVO-B.CO, SKF-B.ST, URNU.DE)
-    if (normalizedFull && fullPattern.test(normalizedFull)) {
-      candidates.push(`https://financialmodelingprep.com/image-stock/${encodeURIComponent(normalizedFull)}.png`);
-      candidates.push(`https://api.elbstream.com/logos/symbol/${encodeURIComponent(normalizedFull)}?format=png&size=128`);
-      candidates.push(`https://assets.parqet.com/logos/symbol/${encodeURIComponent(normalizedFull)}?format=png`);
-    }
-
-    // 2) Valid 12-char ISIN lookup
     const isin = holding.isin?.trim().toUpperCase() ?? '';
+    const baseTicker = normalizedFull.split('.')[0];
+
+    // 1) Valid 12-char ISIN lookup on curated logo APIs (Elbstream -> Parqet)
     if (VALID_ISIN_RE.test(isin)) {
       candidates.push(`https://api.elbstream.com/logos/isin/${encodeURIComponent(isin)}?format=png&size=128`);
       candidates.push(`https://assets.parqet.com/logos/isin/${encodeURIComponent(isin)}?format=png`);
+    }
+
+    // 2) Normalized full symbol WITH exchange suffix (VIS.MC, RED.MC, MRL.MC, NOVO-B.CO, SKF-B.ST, URNU.DE)
+    if (normalizedFull && fullPattern.test(normalizedFull)) {
+      candidates.push(`https://api.elbstream.com/logos/symbol/${encodeURIComponent(normalizedFull)}?format=png&size=128`);
+      candidates.push(`https://assets.parqet.com/logos/symbol/${encodeURIComponent(normalizedFull)}?format=png`);
     }
 
     // 3) Raw full symbol (if different from normalized, e.g. URNU.XETRA)
@@ -192,17 +192,23 @@ export function buildLogoCandidates(
       candidates.push(`https://api.elbstream.com/logos/symbol/${encodeURIComponent(rawFull)}?format=png&size=128`);
     }
 
-    // 4) Base ticker without exchange suffix (US stocks like O, AAPL, or fallback)
-    const baseTicker = normalizedFull.split('.')[0];
+    // 4) TradingView vector SVG CDN from normalized company name
+    for (const slug of buildTradingViewSlugs(holding.name)) {
+      candidates.push(`https://s3-symbol-logo.tradingview.com/${encodeURIComponent(slug)}--big.svg`);
+    }
+
+    // 5) Base ticker without exchange suffix on curated logo APIs (US stocks / fallback)
     if (baseTicker && baseTicker !== normalizedFull && /^[A-Z0-9-]+$/.test(baseTicker)) {
-      candidates.push(`https://financialmodelingprep.com/image-stock/${encodeURIComponent(baseTicker)}.png`);
       candidates.push(`https://api.elbstream.com/logos/symbol/${encodeURIComponent(baseTicker)}?format=png&size=128`);
       candidates.push(`https://assets.parqet.com/logos/symbol/${encodeURIComponent(baseTicker)}?format=png`);
     }
 
-    // 5) TradingView vector SVG CDN from normalized company name
-    for (const slug of buildTradingViewSlugs(holding.name)) {
-      candidates.push(`https://s3-symbol-logo.tradingview.com/${encodeURIComponent(slug)}--big.svg`);
+    // 6) FMP strictly last resort (can occasionally return product photos like VIS.MC)
+    if (normalizedFull && fullPattern.test(normalizedFull)) {
+      candidates.push(`https://financialmodelingprep.com/image-stock/${encodeURIComponent(normalizedFull)}.png`);
+    }
+    if (baseTicker && baseTicker !== normalizedFull && /^[A-Z0-9-]+$/.test(baseTicker)) {
+      candidates.push(`https://financialmodelingprep.com/image-stock/${encodeURIComponent(baseTicker)}.png`);
     }
   }
 
