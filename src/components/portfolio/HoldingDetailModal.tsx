@@ -66,6 +66,7 @@ export function HoldingDetailModal({
   const [creditInterestNet, setCreditInterestNet] = useState(holding.creditInterestNet !== false);
   const [purity, setPurity] = useState(String(holding.purity ?? 999.9));
   const [fundSubtype, setFundSubtype] = useState<FundSubtype>(() => resolveFundSubtype(holding));
+  const [logoUrl, setLogoUrl] = useState(holding.logoUrl ?? '');
   const [divAnnual, setDivAnnual] = useState(String(holding.dividendOverride?.annualPerShare ?? ''));
   const [divFreq, setDivFreq] = useState<PayoutFrequency>(holding.dividendOverride?.frequency ?? 'quarterly');
 
@@ -116,6 +117,7 @@ export function HoldingDetailModal({
       creditInterestNet: holding.category === 'cash' ? creditInterestNet : holding.creditInterestNet,
       purity: holding.category === 'metal' && Number.isFinite(purityVal) ? purityVal : holding.purity,
       fundSubtype: holding.category === 'fund' ? fundSubtype : holding.fundSubtype,
+      logoUrl: logoUrl.trim() || undefined,
       dividendOverride:
         holding.category === 'stock_etf' && Number.isFinite(divVal) && divVal > 0
           ? { annualPerShare: divVal, frequency: divFreq }
@@ -718,6 +720,26 @@ export function HoldingDetailModal({
                   )}
                 </div>
               </div>
+            )}
+
+            {(holding.category === 'stock_etf' ||
+              holding.category === 'crypto' ||
+              (holding.category === 'metal' && holding.metalType === 'etc')) && (
+              <label className="block">
+                <span className="mb-1 block text-[var(--text-secondary)]">
+                  Logo personalizado (dominio web o URL, opcional)
+                </span>
+                <input
+                  type="text"
+                  value={logoUrl}
+                  onChange={(e) => setLogoUrl(e.target.value)}
+                  placeholder="Ej. redeia.com o https://..."
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-sm outline-none focus:border-emerald-500"
+                />
+                <span className="mt-1 block text-[10px] text-[var(--text-muted)]">
+                  Déjalo vacío para buscar el logo automáticamente.
+                </span>
+              </label>
             )}
 
             {holding.category !== 'cash' && (

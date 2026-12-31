@@ -59,7 +59,9 @@ describe('AssetAvatar helpers', () => {
       symbol: 'O',
       isin: 'US7561091049',
     });
-    expect(realty[0]).toBe('https://api.elbstream.com/logos/isin/US7561091049?format=png&size=128');
+    expect(realty[0]).toBe('https://financialmodelingprep.com/image-stock/O.png');
     expect(realty[1]).toBe('https://api.elbstream.com/logos/symbol/O?format=png&size=128');
+    expect(realty[2]).toBe('https://assets.parqet.com/logos/symbol/O?format=png');
+    expect(realty[3]).toBe('https://api.elbstream.com/logos/isin/US7561091049?format=png&size=128');
   });
 });

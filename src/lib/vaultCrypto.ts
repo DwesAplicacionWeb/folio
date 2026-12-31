@@ -174,6 +174,7 @@ interface CompactHolding {
   ex?: string;
   mp?: number;
   um?: 1;
+  lu?: string;
   wh?: number;
   do?: CompactDividendOverride;
   fs?: 'p';
@@ -253,6 +254,7 @@ function encodeHolding(h: Holding): CompactHolding {
   if (h.exchange) out.ex = h.exchange;
   if (h.manualPrice !== undefined) out.mp = h.manualPrice;
   if (h.useManualPrice) out.um = 1;
+  if (h.logoUrl) out.lu = h.logoUrl;
   if (h.withholdingTaxPct !== undefined) out.wh = h.withholdingTaxPct;
   if (h.dividendOverride) {
     const dv: CompactDividendOverride = {
@@ -321,6 +323,7 @@ function decodeHolding(raw: unknown, idx: number, suffix: string, nowIso: string
   if (typeof r.ex === 'string') holding.exchange = r.ex;
   if (typeof r.mp === 'number' && Number.isFinite(r.mp)) holding.manualPrice = r.mp;
   if (r.um === 1) holding.useManualPrice = true;
+  if (typeof r.lu === 'string' && r.lu.trim()) holding.logoUrl = r.lu.trim();
   if (typeof r.wh === 'number' && Number.isFinite(r.wh)) holding.withholdingTaxPct = r.wh;
   if (r.do && typeof r.do === 'object') {
     const dv = r.do as Record<string, unknown>;

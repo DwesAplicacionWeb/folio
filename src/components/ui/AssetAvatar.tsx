@@ -1,10 +1,17 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import { Landmark } from 'lucide-react';
 import type { FundSubtype, Holding, MetalCode } from '../../types/portfolio.ts';
-import { normalizeCryptoBaseSymbol } from '../../lib/symbolNormalizer.ts';
+import {
+  EXCHANGE_SUFFIX_MAP,
+  KNOWN_ETF_ALIASES,
+  normalizeCryptoBaseSymbol,
+} from '../../lib/symbolNormalizer.ts';
 
 interface AssetAvatarProps {
-  holding: Pick<Holding, 'category' | 'name' | 'symbol' | 'isin' | 'metalType' | 'metalCode' | 'fundSubtype'>;
+  holding: Pick<
+    Holding,
+    'category' | 'name' | 'symbol' | 'isin' | 'metalType' | 'metalCode' | 'fundSubtype' | 'logoUrl'
+  >;
   size?: 'sm' | 'md' | 'lg';
 }
 
@@ -47,27 +54,155 @@ export function detectPhysicalMetalCode(
   return 'XAU';
 }
 
+const LEGAL_TOKENS = new Set([
+  'socimi',
+  'sa',
+  's',
+  'a',
+  'b',
+  'as',
+  'ab',
+  'nv',
+  'se',
+  'ag',
+  'plc',
+  'inc',
+  'corp',
+  'corporation',
+  'corporacion',
+  'ltd',
+  'limited',
+  'group',
+  'holding',
+  'holdings',
+  'class',
+  'adr',
+  'ucits',
+  'etf',
+  'common',
+  'shares',
+  'co',
+  'company',
+  'spa',
+  'oyj',
+  'asa',
+  'kk',
+  'gmbh',
+  'kgaa',
+]);
+
+export function resolveCustomLogoUrl(input?: string): string | null {
+  const trimmed = input?.trim() ?? '';
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  const domain = trimmed
+    .toLowerCase()
+    .replace(/^www\./, '')
+    .split('/')[0]
+    .split('?')[0]
+    .trim();
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain)) {
+    return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`;
+  }
+  return null;
+}
+
+export function buildTradingViewSlugs(name?: string): string[] {
+  if (!name) return [];
+  const normalized = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[&/.,()'"`]+/g, ' ')
+    .replace(/[^a-z0-9\s-]+/g, ' ')
+    .trim();
+  if (!normalized) return [];
+
+  const tokens = normalized.split(/\s+/).filter(Boolean);
+  let start = 0;
+  let end = tokens.length;
+  while (start < end && LEGAL_TOKENS.has(tokens[start])) start += 1;
+  while (end > start && LEGAL_TOKENS.has(tokens[end - 1])) end -= 1;
+  const core = tokens.slice(start, end);
+  if (core.length === 0) return [];
+
+  const out: string[] = [];
+  const fullSlug = core.join('-');
+  if (fullSlug.length >= 2) out.push(fullSlug);
+  if (core.length > 1 && core[0].length >= 3) {
+    out.push(core[0]);
+  }
+  return Array.from(new Set(out));
+}
+
+function normalizeLogoFullSymbol(rawSymbol: string): string {
+  const upper = rawSymbol.trim().toUpperCase();
+  if (!upper) return '';
+  const alias = KNOWN_ETF_ALIASES[upper];
+  if (alias?.yahoo) return alias.yahoo.toUpperCase();
+  for (const [suffix, target] of Object.entries(EXCHANGE_SUFFIX_MAP)) {
+    if (upper.endsWith(suffix)) {
+      return upper.slice(0, -suffix.length) + target;
+    }
+  }
+  return upper;
+}
+
 export function buildLogoCandidates(
-  holding: Pick<Holding, 'category' | 'symbol' | 'isin' | 'metalType'>,
+  holding: Pick<Holding, 'category' | 'symbol' | 'isin' | 'metalType'> & {
+    name?: string;
+    logoUrl?: string;
+  },
 ): string[] {
   const candidates: string[] = [];
+
+  const customUrl = resolveCustomLogoUrl(holding.logoUrl);
+  if (customUrl) {
+    candidates.push(customUrl);
+  }
 
   if (holding.category === 'crypto') {
     const base = normalizeCryptoBaseSymbol(holding.symbol);
     candidates.push(`https://assets.coincap.io/assets/icons/${base.toLowerCase()}@2x.png`);
     candidates.push(`https://api.elbstream.com/logos/symbol/${encodeURIComponent(base)}?format=png&size=128`);
-    return candidates;
+    return Array.from(new Set(candidates));
   }
 
   if (holding.category === 'stock_etf' || (holding.category === 'metal' && holding.metalType === 'etc')) {
+    const rawFull = holding.symbol.trim().toUpperCase();
+    const normalizedFull = normalizeLogoFullSymbol(rawFull);
+    const fullPattern = /^[A-Z0-9-]+(\.[A-Z0-9]+)?$/;
+
+    // 1) Normalized full symbol WITH exchange suffix (RED.MC, MRL.MC, NOVO-B.CO, SKF-B.ST, URNU.DE)
+    if (normalizedFull && fullPattern.test(normalizedFull)) {
+      candidates.push(`https://financialmodelingprep.com/image-stock/${encodeURIComponent(normalizedFull)}.png`);
+      candidates.push(`https://api.elbstream.com/logos/symbol/${encodeURIComponent(normalizedFull)}?format=png&size=128`);
+      candidates.push(`https://assets.parqet.com/logos/symbol/${encodeURIComponent(normalizedFull)}?format=png`);
+    }
+
+    // 2) Valid 12-char ISIN lookup
     const isin = holding.isin?.trim().toUpperCase() ?? '';
     if (VALID_ISIN_RE.test(isin)) {
       candidates.push(`https://api.elbstream.com/logos/isin/${encodeURIComponent(isin)}?format=png&size=128`);
+      candidates.push(`https://assets.parqet.com/logos/isin/${encodeURIComponent(isin)}?format=png`);
     }
-    const baseTicker = holding.symbol.trim().toUpperCase().split('.')[0];
-    if (baseTicker && /^[A-Z0-9-]+$/.test(baseTicker)) {
-      candidates.push(`https://api.elbstream.com/logos/symbol/${encodeURIComponent(baseTicker)}?format=png&size=128`);
+
+    // 3) Raw full symbol (if different from normalized, e.g. URNU.XETRA)
+    if (rawFull && rawFull !== normalizedFull && fullPattern.test(rawFull)) {
+      candidates.push(`https://api.elbstream.com/logos/symbol/${encodeURIComponent(rawFull)}?format=png&size=128`);
+    }
+
+    // 4) Base ticker without exchange suffix (US stocks like O, AAPL, or fallback)
+    const baseTicker = normalizedFull.split('.')[0];
+    if (baseTicker && baseTicker !== normalizedFull && /^[A-Z0-9-]+$/.test(baseTicker)) {
       candidates.push(`https://financialmodelingprep.com/image-stock/${encodeURIComponent(baseTicker)}.png`);
+      candidates.push(`https://api.elbstream.com/logos/symbol/${encodeURIComponent(baseTicker)}?format=png&size=128`);
+      candidates.push(`https://assets.parqet.com/logos/symbol/${encodeURIComponent(baseTicker)}?format=png`);
+    }
+
+    // 5) TradingView vector SVG CDN from normalized company name
+    for (const slug of buildTradingViewSlugs(holding.name)) {
+      candidates.push(`https://s3-symbol-logo.tradingview.com/${encodeURIComponent(slug)}--big.svg`);
     }
   }
 
@@ -229,9 +364,20 @@ export const AssetAvatar = memo(function AssetAvatar({ holding, size = 'md' }: A
   const candidates = useMemo(() => {
     if (isCash || isPhysicalMetal || isBitcoin || isFund) return [];
     return buildLogoCandidates(holding);
-  }, [isCash, isPhysicalMetal, isBitcoin, isFund, holding.category, holding.symbol, holding.isin, holding.metalType]);
+  }, [
+    isCash,
+    isPhysicalMetal,
+    isBitcoin,
+    isFund,
+    holding.category,
+    holding.symbol,
+    holding.isin,
+    holding.metalType,
+    holding.name,
+    holding.logoUrl,
+  ]);
 
-  const cacheKey = `${holding.category}:${holding.isin ?? ''}:${holding.symbol.toUpperCase()}`;
+  const cacheKey = `${holding.category}:${holding.isin ?? ''}:${holding.symbol.toUpperCase()}:${holding.name}:${holding.logoUrl ?? ''}`;
 
   const [attemptIdx, setAttemptIdx] = useState(0);
   const [cachedUrl, setCachedUrl] = useState<string | null | undefined>(() =>

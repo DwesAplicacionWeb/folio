@@ -33,6 +33,7 @@ export interface Holding {
   avgBuyPrice: number; // Average purchase price per unit in `currency` (for physical metal: per unit in `currency`, for cash: 1)
   manualPrice?: number;
   useManualPrice?: boolean;
+  logoUrl?: string; // optional direct image URL or company domain (e.g. redeia.com)
   notes?: string;
   createdAt: string;
   updatedAt: string;
